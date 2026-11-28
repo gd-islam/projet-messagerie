@@ -12,10 +12,15 @@ IMAPS **Dovecot**, TLS signé par une **CA locale**, filtrage
 | `node-a` | PC du membre 1 | `organisation-a.test` | `mail.organisation-a.test` | `ns1.organisation-a.test` | `alice`, `bob` |
 | `node-b` | PC du membre 2 | `organisation-b.test` | `mail.organisation-b.test` | `ns1.organisation-b.test` | `carol`, `dave` |
 
-Chaque nœud exécute 4 conteneurs : `tailscale-x` (accès au tailnet),
-`bind9-x` (DNS), `mail-x` (Postfix + Dovecot) et `filter-x` (Amavis,
-SpamAssassin, ClamAV). Les trois derniers partagent la pile réseau du
-conteneur Tailscale : **aucun port n'est publié** sur l'hôte ni sur Internet.
+Chaque nœud exécute 5 conteneurs : `tailscale-x` (accès au tailnet),
+`bind9-x` (DNS), `mail-x` (Postfix + Dovecot), `filter-x` (Amavis,
+SpamAssassin, ClamAV) et `gatus-x` (supervision), plus `dozzle` (journaux). Les trois derniers partagent la pile réseau du
+conteneur Tailscale : aucun port de messagerie ou de DNS n'est publié ; seules
+les interfaces de supervision le sont, sur 127.0.0.1 uniquement.
+
+Supervision : **Gatus** (état des services, http://localhost:8080 sur le nœud A,
+8081 sur le nœud B) et **Dozzle** (journaux, http://localhost:8888), lancés
+avec le reste. Détails : [docs/supervision.md](docs/supervision.md).
 
 Les adresses Tailscale ne sont **jamais écrites en dur** : au démarrage,
 `bind9-x` lit l'adresse du nœud et génère sa zone, puis trouve le nœud voisin
@@ -187,6 +192,7 @@ config/bind9/           image DNS, options communes, zones de A et B
 config/postfix/         master.cf commun, main.cf + tables de A et B
 config/dovecot/         configuration commune, comptes de A et B
 config/filtrage/        image Amavis/SpamAssassin/ClamAV, politique de A et B
+config/supervision/     contrôles Gatus (communs aux deux nœuds)
 config/mail/            image Postfix + Dovecot
 certs/                  CA publique + certificats serveurs
 scripts/                tests et génération de preuves
@@ -198,4 +204,5 @@ docs/                   architecture, sécurité, procédures de test, preuves
 - [docs/architecture.md](docs/architecture.md)
 - [docs/securite.md](docs/securite.md)
 - [docs/procedures-de-test.md](docs/procedures-de-test.md)
+- [docs/supervision.md](docs/supervision.md)
 - [docs/preuves/](docs/preuves/), [docs/journal.md](docs/journal.md)

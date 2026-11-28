@@ -1,0 +1,35 @@
+TEST DE DÉTECTION DE PANNE PAR LA SUPERVISION (Gatus, nœud A)
+2026-11-28T19:25:29+01:00
+
+===== 1. État initial =====
+OK    | DNS : MX organisation-a.test | 2026-11-28T18:24:32 | 
+OK    | IMAPS 993 (TLS) | 2026-11-28T18:24:33 | 
+OK    | SMTP 25 (STARTTLS, entre serveurs) | 2026-11-28T18:24:33 | 
+OK    | Soumission 587 (STARTTLS) | 2026-11-28T18:24:33 | 
+OK    | Tailscale : ping mail.organisation-a.test | 2026-11-28T18:24:33 | 
+
+===== 2. Panne simulée =====
+$ docker compose stop mail-a  (2026-11-28T19:25:29+01:00)
+ Container mail-a  Stopped
+
+===== 3. État pendant la panne (2026-11-28T19:25:39+01:00) =====
+OK    | DNS : MX organisation-a.test | 2026-11-28T18:25:32 | 
+ECHEC | IMAPS 993 (TLS) | 2026-11-28T18:25:33 | dial tcp 100.104.64.49:993: connect: connection refused
+ECHEC | SMTP 25 (STARTTLS, entre serveurs) | 2026-11-28T18:25:33 | dial tcp 100.104.64.49:25: connect: connection refused
+ECHEC | Soumission 587 (STARTTLS) | 2026-11-28T18:25:33 | dial tcp 100.104.64.49:587: connect: connection refused
+OK    | Tailscale : ping mail.organisation-a.test | 2026-11-28T18:25:33 | 
+
+===== 4. Remise en service =====
+$ docker compose start mail-a  (2026-11-28T19:25:39+01:00)
+ Container mail-a  Started
+
+===== 5. État après remise en service (2026-11-28T19:26:40+01:00) =====
+OK    | DNS : MX organisation-a.test | 2026-11-28T18:26:32 | 
+OK    | IMAPS 993 (TLS) | 2026-11-28T18:26:33 | 
+OK    | SMTP 25 (STARTTLS, entre serveurs) | 2026-11-28T18:26:33 | 
+OK    | Soumission 587 (STARTTLS) | 2026-11-28T18:26:33 | 
+OK    | Tailscale : ping mail.organisation-a.test | 2026-11-28T18:26:33 | 
+
+Interprétation : l'arrêt de Postfix/Dovecot est détecté au contrôle suivant
+(intervalle 60 s) sur les ports 25, 587 et 993 ; DNS et Tailscale restent OK,
+ce qui localise la panne au service de messagerie. Retour au vert après redémarrage.

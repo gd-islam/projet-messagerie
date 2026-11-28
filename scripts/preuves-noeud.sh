@@ -64,6 +64,18 @@ s.mail('pirate@exemple.test'); print('Réponse du serveur :', s.rcpt('victime@ex
 
     etape "9. Quarantaine antivirus (Amavis)"
     cmd docker exec "filter-${ORG}" sh -c "find /var/lib/amavis/virusmails -type f | tail -n 5"
+
+    etape "10. Supervision Gatus : dernier résultat de chaque contrôle"
+    PORT=8080; [ "$ORG" = b ] && PORT=8081
+    echo "\$ curl -s http://127.0.0.1:${PORT}/api/v1/endpoints/statuses"
+    curl -s "http://127.0.0.1:${PORT}/api/v1/endpoints/statuses" | python3 -c '
+import json, sys
+for e in json.load(sys.stdin):
+    r = e["results"][-1]
+    etat = "OK" if r["success"] else "ECHEC"
+    groupe, nom, ms, quand = e["group"], e["name"], r["duration"] // 1000000, r["timestamp"][:19]
+    print(f"{etat:5} | {groupe:15} | {nom:42} | {ms} ms | {quand}")
+' 2>&1 || echo "Gatus indisponible sur le port ${PORT}"
 } > "$SORTIE"
 
 echo "Preuves enregistrées dans : $SORTIE"

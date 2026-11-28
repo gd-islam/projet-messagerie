@@ -69,7 +69,7 @@ docker logs -f filter-b
 Vérifier que chaque DNS a trouvé l'autre nœud :
 
 ```bash
-docker compose ps                     # 8 conteneurs "Up"
+docker compose ps                     # 11 conteneurs "Up"
 docker logs bind9-a | grep Voisin     # Voisin node-b = 100.x.x.x
 docker logs bind9-b | grep Voisin     # Voisin node-a = 100.x.x.x
 ```
@@ -118,7 +118,18 @@ Journal de livraison d'un message inter-domaines :
 docker exec mail-a grep -E "TLS connection established to|relay=mail.organisation-b" /var/log/mail.log | tail
 ```
 
-## 7. Arrêter et nettoyer
+## 7. Supervision
+
+| Outil | Adresse | Contenu |
+|---|---|---|
+| Gatus | http://localhost:8080 (A), http://localhost:8081 (B) | DNS, ping Tailscale, SMTP 25, 587, IMAPS 993 (certificats vérifiés) des deux organisations, filtre local |
+| Dozzle | http://localhost:8888 | Journaux en direct de tous les conteneurs |
+
+Test de détection : `docker compose stop mail-a`, attendre une minute → 25,
+587 et 993 passent au rouge dans Gatus ; `docker compose start mail-a` → retour
+au vert. Détails : [docs/supervision.md](docs/supervision.md).
+
+## 8. Arrêter et nettoyer
 
 ```bash
 docker compose down        # arrêt
@@ -127,7 +138,7 @@ docker compose down -v     # arrêt + suppression des volumes (identités Tailsc
 
 Supprimer ensuite les machines `node-a` / `node-b` dans la console Tailscale.
 
-## 8. Documentation
+## 9. Documentation
 
 | Document | Contenu |
 |---|---|
@@ -135,4 +146,5 @@ Supprimer ensuite les machines `node-a` / `node-b` dans la console Tailscale.
 | [docs/architecture.md](docs/architecture.md) | Schéma, noms, adresses, zones DNS, flux, chemin d'un message |
 | [docs/securite.md](docs/securite.md) | Relais, authentification, TLS, certificats, exposition, filtrage, secrets |
 | [docs/procedures-de-test.md](docs/procedures-de-test.md) | Les 9 tests : objectif, commandes, attendu, observé, interprétation |
+| [docs/supervision.md](docs/supervision.md) | Gatus et Dozzle : contrôles, placement, preuve de détection de panne |
 | [docs/preuves/](docs/preuves/) | Résultats horodatés des tests |

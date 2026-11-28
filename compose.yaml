@@ -6,10 +6,12 @@
 #   COMPOSE_PROFILES=b    -> nœud B (organisation-b.test)
 #   COMPOSE_PROFILES=a,b  -> les deux nœuds sur la même machine (démonstration)
 #
-# Chaque nœud = 1 conteneur Tailscale + Bind9 + Postfix/Dovecot + filtre.
+# Chaque nœud = 1 conteneur Tailscale + Bind9 + Postfix/Dovecot + filtre
+# + Gatus (supervision). Dozzle affiche les journaux de tous les conteneurs.
 # Bind9, mail et filtre partagent la pile réseau du conteneur Tailscale
 # (network_mode: service:...) : ils sont joignables UNIQUEMENT via le tailnet.
-# Aucun port n'est publié sur l'hôte ni sur Internet.
+# Les seuls ports publiés sont les interfaces web de supervision, sur
+# 127.0.0.1 uniquement (pas d'accès depuis le réseau ni depuis Internet).
 
 name: projet-messagerie
 
@@ -32,6 +34,9 @@ services:
     volumes:
       - tailscale-a-state:/var/lib/tailscale
       - tailscale-a-sock:/var/run/tailscale
+    # Tableau de bord Gatus, accessible uniquement depuis ce PC (127.0.0.1).
+    ports:
+      - "127.0.0.1:8080:8080"
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -100,6 +105,23 @@ services:
       - clamav-db:/var/lib/clamav
     restart: unless-stopped
 
+  gatus-a:
+    image: twinproduction/gatus:latest
+    container_name: gatus-a
+    profiles: ["a"]
+    network_mode: "service:tailscale-a"
+    depends_on: [tailscale-a, bind9-a]
+    environment:
+      - GATUS_CONFIG_PATH=/config/config.yaml
+      # Les certificats sont vérifiés avec la CA du projet.
+      - SSL_CERT_FILE=/etc/ssl/certs/organisation-root-ca.crt
+    volumes:
+      - ./config/supervision/gatus.yaml:/config/config.yaml:ro
+      - ./config/mail/resolv.conf:/etc/resolv.conf:ro
+      - ./certs/ca/organisation-root-ca.crt:/etc/ssl/certs/organisation-root-ca.crt:ro
+      - gatus-a-data:/data
+    restart: unless-stopped
+
   # ======================================================================
   #  ORGANISATION B  (nœud node-b)
   # ======================================================================
@@ -117,6 +139,9 @@ services:
     volumes:
       - tailscale-b-state:/var/lib/tailscale
       - tailscale-b-sock:/var/run/tailscale
+    # Tableau de bord Gatus, accessible uniquement depuis ce PC (127.0.0.1).
+    ports:
+      - "127.0.0.1:8081:8080"
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
@@ -185,6 +210,40 @@ services:
       - clamav-db-b:/var/lib/clamav
     restart: unless-stopped
 
+  gatus-b:
+    image: twinproduction/gatus:latest
+    container_name: gatus-b
+    profiles: ["b"]
+    network_mode: "service:tailscale-b"
+    depends_on: [tailscale-b, bind9-b]
+    environment:
+      - GATUS_CONFIG_PATH=/config/config.yaml
+      # Les certificats sont vérifiés avec la CA du projet.
+      - SSL_CERT_FILE=/etc/ssl/certs/organisation-root-ca.crt
+    volumes:
+      - ./config/supervision/gatus.yaml:/config/config.yaml:ro
+      - ./config/mail/resolv.conf:/etc/resolv.conf:ro
+      - ./certs/ca/organisation-root-ca.crt:/etc/ssl/certs/organisation-root-ca.crt:ro
+      - gatus-b-data:/data
+    restart: unless-stopped
+
+  # ======================================================================
+  #  JOURNAUX (les deux nœuds) : Dozzle, interface web des logs Docker
+  # ======================================================================
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: dozzle
+    profiles: ["a", "b"]
+    environment:
+      # Afficher uniquement les conteneurs de ce projet.
+      - DOZZLE_FILTER=label=com.docker.compose.project=projet-messagerie
+    volumes:
+      # Lecture seule : Dozzle lit les journaux, il ne pilote pas Docker.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "127.0.0.1:8888:8080"
+    restart: unless-stopped
+
 volumes:
   tailscale-a-state:
   tailscale-a-sock:
@@ -192,3 +251,5 @@ volumes:
   tailscale-b-sock:
   clamav-db:
   clamav-db-b:
+  gatus-a-data:
+  gatus-b-data:

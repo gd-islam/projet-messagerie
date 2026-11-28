@@ -73,6 +73,8 @@ Le conteneur mail utilise ce Bind9 comme résolveur (`config/mail/resolv.conf`
 | Soumission | 587/TCP | clients du tailnet → mail-x | envoi authentifié + TLS |
 | IMAPS | 993/TCP | clients du tailnet → mail-x | consultation chiffrée |
 | Amavis | 10024/10025 | 127.0.0.1 uniquement | filtrage interne au nœud |
+| Supervision Gatus | 8080/TCP | 127.0.0.1 de l'hôte (+ tailnet) → gatus-x | tableau de bord ; Gatus contrôle 53, 25, 587, 993 et ICMP des deux nœuds |
+| Journaux Dozzle | 8888/TCP | 127.0.0.1 de l'hôte → dozzle | lecture seule de `/var/run/docker.sock` |
 
 ## 5. Chemin d'un message inter-domaines (carol@B → alice@A)
 

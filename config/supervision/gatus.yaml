@@ -1,0 +1,120 @@
+# Supervision Gatus — fichier commun aux deux nœuds.
+#
+# Gatus tourne dans la pile réseau du conteneur Tailscale (comme bind9 et mail) :
+#  - 127.0.0.1 = les services du nœud local ;
+#  - mail.organisation-x.test = résolu par notre Bind9, joint via le tailnet.
+# Chaque nœud surveille donc ses propres services ET ceux de l'autre organisation.
+#
+# Les certificats sont vérifiés avec la CA du projet (variable SSL_CERT_FILE
+# dans compose.yaml) : un certificat invalide ou un mauvais nom = alerte rouge.
+#
+# Tableau de bord : http://localhost:8080 (nœud A) ou http://localhost:8081 (nœud B).
+
+ui:
+  title: "Supervision — Projet messagerie"
+  header: "Supervision messagerie A / B"
+
+# Historique conservé dans un petit fichier SQLite (volume Docker).
+storage:
+  type: sqlite
+  path: /data/gatus.db
+
+web:
+  port: 8080
+
+endpoints:
+
+  # ==================== Organisation A ====================
+  - name: "DNS : MX organisation-a.test"
+    group: "Organisation A"
+    url: "127.0.0.1"
+    interval: 60s
+    dns:
+      query-name: "organisation-a.test"
+      query-type: "MX"
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+      - "[BODY] == mail.organisation-a.test."
+
+  - name: "Tailscale : ping mail.organisation-a.test"
+    group: "Organisation A"
+    url: "icmp://mail.organisation-a.test"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: "SMTP 25 (STARTTLS, entre serveurs)"
+    group: "Organisation A"
+    url: "starttls://mail.organisation-a.test:25"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 720h"
+
+  - name: "Soumission 587 (STARTTLS)"
+    group: "Organisation A"
+    url: "starttls://mail.organisation-a.test:587"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 720h"
+
+  - name: "IMAPS 993 (TLS)"
+    group: "Organisation A"
+    url: "tls://mail.organisation-a.test:993"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 720h"
+
+  # ==================== Organisation B ====================
+  - name: "DNS : MX organisation-b.test"
+    group: "Organisation B"
+    url: "127.0.0.1"
+    interval: 60s
+    dns:
+      query-name: "organisation-b.test"
+      query-type: "MX"
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+      - "[BODY] == mail.organisation-b.test."
+
+  - name: "Tailscale : ping mail.organisation-b.test"
+    group: "Organisation B"
+    url: "icmp://mail.organisation-b.test"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+
+  - name: "SMTP 25 (STARTTLS, entre serveurs)"
+    group: "Organisation B"
+    url: "starttls://mail.organisation-b.test:25"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 720h"
+
+  - name: "Soumission 587 (STARTTLS)"
+    group: "Organisation B"
+    url: "starttls://mail.organisation-b.test:587"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 720h"
+
+  - name: "IMAPS 993 (TLS)"
+    group: "Organisation B"
+    url: "tls://mail.organisation-b.test:993"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+      - "[CERTIFICATE_EXPIRATION] > 720h"
+
+  # ==================== Nœud local ====================
+  # Le filtre n'écoute que sur 127.0.0.1 : on ne peut le vérifier que localement.
+  - name: "Filtre Amavis (antispam / antivirus)"
+    group: "Nœud local"
+    url: "tcp://127.0.0.1:10024"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
