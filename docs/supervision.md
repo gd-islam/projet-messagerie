@@ -61,24 +61,84 @@ Deux outils légers, lancés automatiquement avec chaque nœud
 
 Le filtre n'écoute que sur 127.0.0.1 : il n'est contrôlé que sur le nœud local.
 
-## 4. Utilisation
+## 4. Fonctionnement d'un contrôle
+
+Exemple : « SMTP 25 (STARTTLS) » de l'Organisation B, vu depuis le nœud A.
+
+1. Toutes les 60 s, `gatus-a` lit l'URL `starttls://mail.organisation-b.test:25`.
+2. Il résout `mail.organisation-b.test` avec le Bind9 local (127.0.0.1), qui
+   transfère la question au Bind9 de B → adresse Tailscale de B.
+3. Il ouvre une connexion TCP vers ce port à travers le tailnet, envoie
+   `EHLO` puis `STARTTLS`, et négocie TLS.
+4. Il vérifie le certificat reçu avec la CA du projet (nom
+   `mail.organisation-b.test`, signature, date).
+5. Il évalue les conditions du fichier (`[CONNECTED] == true`,
+   `[CERTIFICATE_EXPIRATION] > 720h`) : toutes vraies = vert, sinon rouge
+   avec le message d'erreur (`connection refused`, `no such host`, erreur de
+   certificat…).
+6. Le résultat et le temps de réponse sont enregistrés dans
+   `/data/gatus.db` (volume `gatus-x-data`) : c'est l'historique affiché.
+
+Un contrôle rouge indique donc où chercher : `no such host` = DNS,
+`connection refused` = service arrêté, `i/o timeout` = réseau / Tailscale,
+erreur de certificat = TLS.
+
+## 5. Mise en route sur un nouveau PC
+
+Rien à configurer : Gatus et Dozzle font partie de `compose.yaml` et
+démarrent avec le reste du nœud.
 
 ```bash
-docker compose up -d                       # Gatus et Dozzle démarrent avec le nœud
+git clone https://github.com/gd-islam/projet-messagerie.git
+cd projet-messagerie
+# PC de l'Organisation B uniquement :
+sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=b/' .env
+docker compose up -d
+```
+
+| Nœud | Gatus | Dozzle |
+|---|---|---|
+| A (`COMPOSE_PROFILES=a`) | http://localhost:8080 | http://localhost:8888 |
+| B (`COMPOSE_PROFILES=b`) | http://localhost:8081 | http://localhost:8888 |
+| A et B sur un seul PC (`a,b`) | 8080 et 8081 | http://localhost:8888 |
+
+Au premier démarrage, les contrôles sont rouges pendant environ une minute
+(Postfix démarre, le DNS cherche le nœud voisin), puis passent au vert. Le
+groupe de l'autre organisation reste rouge tant que l'autre PC est éteint :
+c'est le comportement attendu. Les heures affichées par Gatus sont en UTC.
+
+## 6. Utilisation
+
+```bash
 xdg-open http://localhost:8080             # tableau de bord Gatus (8081 sur le nœud B)
-xdg-open http://localhost:8888             # journaux Dozzle
+xdg-open http://localhost:8888             # journaux Dozzle (cliquer sur un conteneur)
 curl -s http://127.0.0.1:8080/api/v1/endpoints/statuses   # résultats bruts (JSON)
 bash scripts/preuves-noeud.sh a            # section 10 : résumé Gatus horodaté
 ```
 
-Au démarrage, les contrôles peuvent être rouges pendant une minute, le temps
-que Postfix démarre et que le DNS trouve le nœud voisin. Les heures affichées
-par Gatus sont en UTC.
-
 Ajouter un contrôle : ajouter un bloc dans `config/supervision/gatus.yaml`,
 puis `docker compose up -d`.
 
-## 5. Preuve : détection d'une panne
+**Démonstration conseillée** (2 minutes) : ouvrir Gatus et Dozzle côte à côte,
+lancer `docker compose stop mail-a`, montrer dans Dozzle l'arrêt de `mail-a`
+et, au contrôle suivant, les ports 25, 587 et 993 en rouge dans Gatus ; puis
+`docker compose start mail-a` et retour au vert (section 8).
+
+## 7. Dépannage
+
+| Symptôme | Cause probable | Action |
+|---|---|---|
+| La page ne s'ouvre pas | conteneur arrêté | `docker compose ps`, puis `docker compose up -d` |
+| Tout le groupe de l'autre organisation est rouge | l'autre PC est éteint ou pas encore trouvé | `docker logs bind9-a \| grep Voisin` |
+| `no such host` | DNS : zone voisine pas encore ajoutée | attendre 30 s, vérifier `bind9-x` |
+| `connection refused` | service de messagerie arrêté | `docker compose up -d`, puis `docker logs mail-x` dans Dozzle |
+| Erreur de certificat | certificat expiré ou mauvais nom | `openssl x509 -in certs/mail-x/mail-x.crt -noout -dates` |
+| Filtre Amavis rouge | ClamAV encore en téléchargement (1er démarrage) | suivre `filter-x` dans Dozzle |
+
+Après une modification de fichier, relancer avec `docker compose up -d` (tous
+les services ensemble) : Gatus partage le réseau du conteneur Tailscale.
+
+## 8. Preuve : détection d'une panne
 
 Fichier : `docs/preuves/supervision-detection-panne-*.txt`.
 
