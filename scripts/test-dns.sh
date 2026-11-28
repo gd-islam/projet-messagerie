@@ -4,7 +4,7 @@ set -euo pipefail
 source "$(dirname "$0")/test-common.sh"
 check_test_environment
 
-DNS_SERVER="100.104.64.49"
+DNS_SERVER="$SERVER_IP"
 DOMAIN="organisation-a.test"
 MAIL_HOST="mail.organisation-a.test"
 
@@ -14,7 +14,7 @@ echo "--- A record ---"
 A_RECORD=$(run_tester dig @"$DNS_SERVER" "$MAIL_HOST" A +short)
 echo "$A_RECORD"
 
-if ! grep -Fxq "100.104.64.49" <<< "$A_RECORD"; then
+if ! grep -Fxq "$SERVER_IP" <<< "$A_RECORD"; then
     echo "FAIL: Incorrect or missing mail server A record."
     exit 1
 fi

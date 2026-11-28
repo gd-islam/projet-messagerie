@@ -1,20 +1,24 @@
 options {
-	directory "var/cache/bind";
+	directory "/var/cache/bind";
+
+	// Écoute IPv4 uniquement. Le conteneur partage le réseau du conteneur
+	// Tailscale : aucune publication de port sur l'hôte, donc pas d'accès Internet.
 	listen-on port 53 { any; };
 	listen-on-v6 { none; };
-	allow-query {
-		127.0.0.1;
-		100.64.0.0/10;
-	};
-	recursion no;
-	allow-recursion {
-		none;
-	};
-	allow-query-cache {
-		none;
-	};
-	allow-transfer {
-		none;
-	};
+
+	// Seuls le nœud lui-même et le tailnet (100.64.0.0/10) peuvent interroger.
+	allow-query { 127.0.0.1; 100.64.0.0/10; };
+
+	// La récursion est nécessaire uniquement pour le transfert conditionnel
+	// vers la zone de l'autre organisation. Elle est limitée aux mêmes clients.
+	recursion yes;
+	allow-recursion { 127.0.0.1; 100.64.0.0/10; };
+	allow-query-cache { 127.0.0.1; 100.64.0.0/10; };
+
+	// Pas de transfert de zone (AXFR) ni de mise à jour dynamique.
+	allow-transfer { none; };
+	allow-update { none; };
+
+	// Domaine .test privé : pas de DNSSEC.
 	dnssec-validation no;
 };

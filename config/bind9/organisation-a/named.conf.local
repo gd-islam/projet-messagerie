@@ -1,11 +1,7 @@
+// Zone autoritaire de l'Organisation A.
 zone "organisation-a.test" {
 	type primary;
 	file "/var/lib/bind/db.organisation-a.test";
-	allow-update {
-		none;
-	};
-	allow-transfer {
-		none;
-	};
+	allow-update { none; };
+	allow-transfer { none; };
 };
-

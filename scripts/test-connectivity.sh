@@ -6,7 +6,7 @@ check_test_environment
 
 echo "===== TAILSCALE CONNECTIVITY TEST ====="
 
-docker exec tailscale-b tailscale ping \
-    --timeout=10s 100.104.64.49
+docker exec "$CLIENT_NODE" tailscale ping \
+    --timeout=10s "$SERVER_IP"
 
 echo "PASS: Organisation B can reach Organisation A through Tailscale."

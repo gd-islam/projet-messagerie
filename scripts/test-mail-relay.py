@@ -2,7 +2,8 @@
 import sys
 import smtplib
 
-SERVER = "100.104.64.49"
+import os
+SERVER = os.environ.get("SERVER_IP", "100.104.64.49")
 PORT = 25
 
 SENDER = "relay-test@external.invalid"

@@ -1,0 +1,33 @@
+use strict;
+
+# ===== Identité — Organisation B =====
+$myhostname = 'mail.organisation-b.test';
+$mydomain   = 'organisation-b.test';
+# Domaines "locaux" : Amavis n'ajoute les en-têtes X-Spam qu'aux destinataires locaux.
+@local_domains_acl = ( ".$mydomain" );
+
+# Amavis écoute sur 10024 (appelé par Postfix) et réinjecte sur 10025.
+$inet_socket_bind = '127.0.0.1';
+$inet_socket_port = 10024;
+
+$forward_method = 'smtp:[127.0.0.1]:10025';
+$notify_method = 'smtp:[127.0.0.1]:10025';
+
+# ===== Politique antispam (SpamAssassin) =====
+# >= 2.0  : en-têtes X-Spam ajoutés
+# >= 6.31 : message marqué spam (X-Spam-Flag: YES, sujet préfixé [SPAM])
+# >= 10.0 : niveau "kill" -> traité selon final_spam_destiny
+$sa_tag_level_deflt = 2.0;
+$sa_tag2_level_deflt = 6.31;
+$sa_kill_level_deflt = 10.0;
+
+$sa_spam_subject_tag = '[SPAM] ';
+
+# Spam : livré mais marqué. Virus : rejeté et mis en quarantaine
+# (/var/lib/amavis/virusmails).
+$final_spam_destiny = D_PASS;
+$final_virus_destiny = D_REJECT;
+
+$DO_SYSLOG = 0;
+$log_level = 2;
+1;

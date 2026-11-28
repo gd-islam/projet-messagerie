@@ -1,0 +1,22 @@
+; Modèle de zone de l'Organisation B.
+; __IP_TAILSCALE__ et __SERIAL__ sont remplacés au démarrage par entrypoint.sh
+; (adresse Tailscale réelle du nœud B et numéro de série).
+$TTL 3600
+
+@   IN  SOA ns1.organisation-b.test. admin.organisation-b.test. (
+        __SERIAL__ ; Serial
+        3600       ; Refresh
+        900        ; Retry
+        604800     ; Expire
+        300        ; Negative Cache TTL
+)
+
+; Serveur de noms
+@       IN  NS      ns1.organisation-b.test.
+
+; Adresses (adresse Tailscale du nœud B)
+ns1     IN  A       __IP_TAILSCALE__
+mail    IN  A       __IP_TAILSCALE__
+
+; Serveur de messagerie
+@       IN  MX 10   mail.organisation-b.test.

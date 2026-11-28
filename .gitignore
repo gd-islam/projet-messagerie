@@ -9,3 +9,7 @@ __pycache__/
 # Runtime mail contents (keep only the empty directory)
 /data/mail/*
 !/data/mail/.gitkeep
+
+# Tables Postfix compilées (régénérées au démarrage par postmap)
+*.db
+

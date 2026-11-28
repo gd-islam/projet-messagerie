@@ -16,16 +16,17 @@ REPORT="docs/preuves/module9-final-report.txt"
 
   echo
   echo "===== TAILSCALE CONNECTIVITY ====="
-  docker exec tailscale-a tailscale ping --c 1 100.79.54.119
-  docker exec tailscale-b tailscale ping --c 1 100.104.64.49
+  docker exec tailscale-a tailscale ping --c 1 "$(docker exec bind9-a ip-voisin)"
+  docker exec tailscale-b tailscale ping --c 1 "$(docker exec bind9-b ip-voisin)"
 
   echo
   echo "===== DNS FROM ORGANISATION B ====="
-  docker run --rm --network container:tailscale-b alpine:3.20 sh -c '
+  IP_A=$(docker exec tailscale-a tailscale ip -4)
+  docker run --rm -e IP_A="$IP_A" --network container:tailscale-b alpine:3.20 sh -c '
     apk add --no-cache bind-tools >/dev/null
-    dig @100.104.64.49 mail.organisation-a.test A +noall +answer
-    dig @100.104.64.49 organisation-a.test MX +noall +answer
-    dig @100.104.64.49 organisation-a.test NS +noall +answer
+    dig @$IP_A mail.organisation-a.test A +noall +answer
+    dig @$IP_A organisation-a.test MX +noall +answer
+    dig @$IP_A organisation-a.test NS +noall +answer
   '
 
   echo
@@ -66,7 +67,8 @@ REPORT="docs/preuves/module9-final-report.txt"
 
   echo
   echo "===== UNAUTHENTICATED RELAY REJECTION ====="
-  docker run --rm --network container:tailscale-b alpine:3.20 sh -c '
+  IP_A=$(docker exec tailscale-a tailscale ip -4)
+  docker run --rm -e IP_A="$IP_A" --network container:tailscale-b alpine:3.20 sh -c '
     apk add --no-cache busybox-extras >/dev/null
     printf "EHLO node-b\r\nMAIL FROM:<alice@organisation-a.test>\r\nRCPT TO:<relay-check@example.net>\r\nQUIT\r\n" |
     timeout 10 nc 100.104.64.49 25

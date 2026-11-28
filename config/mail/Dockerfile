@@ -1,3 +1,5 @@
+# Image Postfix + Dovecot (identique pour les deux organisations ;
+# seule la configuration montée par compose.yaml change).
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -18,6 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 	&& chmod 0750 /var/mail/vhosts \
 	&& rm -rf /var/lib/apt/lists/*
 
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 EXPOSE 25 587 993
 
-CMD ["bash", "-c", "service postfix start && service dovecot start && tail -F /dev/null"]
+CMD ["/usr/local/bin/entrypoint.sh"]

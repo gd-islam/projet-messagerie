@@ -1,0 +1,61 @@
+# ===== Identité du serveur — Organisation A =====
+myhostname = mail.organisation-a.test
+mydomain = organisation-a.test
+myorigin = $mydomain
+
+inet_interfaces = all
+inet_protocols = ipv4
+
+# Le domaine de messagerie est un domaine virtuel (voir plus bas) :
+# il ne doit donc PAS apparaître dans mydestination.
+mydestination = $myhostname, localhost.$mydomain, localhost
+
+# Seul le nœud lui-même est "de confiance" (Amavis, tests locaux).
+mynetworks = 127.0.0.0/8
+
+# ===== Anti relais ouvert =====
+# Relais autorisé uniquement pour 127.0.0.0/8 ou un client authentifié (SASL).
+# Tout autre client ne peut écrire qu'aux domaines dont ce serveur a la charge.
+smtpd_relay_restrictions =
+	permit_mynetworks,
+	permit_sasl_authenticated,
+	reject_unauth_destination
+
+smtpd_reject_unlisted_recipient = yes
+
+# ===== TLS côté serveur (certificat signé par la CA du projet) =====
+smtpd_tls_cert_file = /etc/postfix/tls/mail.crt
+smtpd_tls_key_file = /etc/postfix/tls/mail.key
+smtpd_tls_security_level = may
+smtpd_tls_loglevel = 1
+
+# ===== TLS côté client (envoi vers l'autre organisation sur le port 25) =====
+# TLS opportuniste : chiffré dès que le serveur distant propose STARTTLS.
+smtp_tls_security_level = may
+smtp_tls_CAfile = /etc/ssl/certs/organisation-root-ca.crt
+smtp_tls_loglevel = 1
+
+# ===== Domaines et boîtes virtuelles =====
+virtual_mailbox_domains = hash:/etc/postfix/maps/virtual_domains
+virtual_mailbox_maps = hash:/etc/postfix/maps/virtual_mailboxes
+
+compatibility_level = 3.6
+
+# ===== Authentification SMTP via Dovecot =====
+# Désactivée sur le port 25, activée uniquement sur 587 (voir master.cf).
+smtpd_sasl_type = dovecot
+smtpd_sasl_path = private/auth
+smtpd_sasl_auth_enable = no
+smtpd_sasl_security_options = noanonymous
+
+# Livraison des boîtes virtuelles à Dovecot via LMTP
+virtual_transport = lmtp:unix:private/dovecot-lmtp
+
+# Un destinataire par transaction LMTP
+lmtp_destination_recipient_limit = 1
+
+# ===== Filtrage antispam / antivirus (Amavis : SpamAssassin + ClamAV) =====
+content_filter = smtp-amavis:[127.0.0.1]:10024
+
+# ===== Journal (pas de syslog dans le conteneur) =====
+maillog_file = /var/log/mail.log

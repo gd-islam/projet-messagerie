@@ -10,7 +10,8 @@ import email
 from email.message import EmailMessage
 
 HOST = "mail.organisation-a.test"
-IP = "100.104.64.49"
+import os
+IP = os.environ.get("SERVER_IP", "100.104.64.49")
 ALICE = "alice@organisation-a.test"
 BOB = "bob@organisation-a.test"
 

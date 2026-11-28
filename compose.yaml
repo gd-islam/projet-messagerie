@@ -1,85 +1,194 @@
+# Plateforme de messagerie inter-domaines — Organisations A et B
+#
+# Un seul fichier pour les deux nœuds. L'organisation lancée sur une machine
+# est choisie par la variable COMPOSE_PROFILES du fichier .env :
+#   COMPOSE_PROFILES=a    -> nœud A (organisation-a.test)
+#   COMPOSE_PROFILES=b    -> nœud B (organisation-b.test)
+#   COMPOSE_PROFILES=a,b  -> les deux nœuds sur la même machine (démonstration)
+#
+# Chaque nœud = 1 conteneur Tailscale + Bind9 + Postfix/Dovecot + filtre.
+# Bind9, mail et filtre partagent la pile réseau du conteneur Tailscale
+# (network_mode: service:...) : ils sont joignables UNIQUEMENT via le tailnet.
+# Aucun port n'est publié sur l'hôte ni sur Internet.
+
+name: projet-messagerie
+
 services:
+
+  # ======================================================================
+  #  ORGANISATION A  (nœud node-a)
+  # ======================================================================
   tailscale-a:
     image: tailscale/tailscale:latest
     container_name: tailscale-a
     hostname: node-a
+    profiles: ["a"]
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY}
       - TS_HOSTNAME=node-a
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=false
+      - TS_SOCKET=/var/run/tailscale/tailscaled.sock
     volumes:
       - tailscale-a-state:/var/lib/tailscale
+      - tailscale-a-sock:/var/run/tailscale
     devices:
       - /dev/net/tun:/dev/net/tun
     cap_add:
       - NET_ADMIN
     restart: unless-stopped
 
-  tailscale-b:
-    image: tailscale/tailscale:latest
-    container_name: tailscale-b
-    hostname: node-b
-    environment:
-      - TS_AUTHKEY=${TS_AUTHKEY}
-      - TS_HOSTNAME=node-b
-      - TS_STATE_DIR=/var/lib/tailscale
-      - TS_USERSPACE=false
-    volumes:
-      - tailscale-b-state:/var/lib/tailscale
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    cap_add:
-      - NET_ADMIN
-    restart: unless-stopped
-
-  bind9:
-    image: ubuntu/bind9:latest
-    container_name: bind9
-    volumes:
-      - ./config/bind9/named.conf:/etc/bind/named.conf:ro
-      - ./config/bind9/named.conf.options:/etc/bind/named.conf.options:ro
-      - ./config/bind9/named.conf.local:/etc/bind/named.conf.local:ro
-      - ./config/bind9/db.organisation-a.test:/var/lib/bind/db.organisation-a.test:ro
+  bind9-a:
+    build:
+      context: ./config/bind9
+    image: projet-messagerie-bind9-a:1.0
+    container_name: bind9-a
+    profiles: ["a"]
     network_mode: "service:tailscale-a"
     depends_on: [tailscale-a]
+    init: true
+    environment:
+      - ZONE=organisation-a.test
+      - PEER_NODE=node-b
+      - PEER_ZONE=organisation-b.test
+    volumes:
+      - tailscale-a-sock:/var/run/tailscale
+      - ./config/bind9/named.conf:/etc/bind/named.conf:ro
+      - ./config/bind9/named.conf.options:/etc/bind/named.conf.options:ro
+      - ./config/bind9/organisation-a/named.conf.local:/etc/bind/named.conf.local:ro
+      - ./config/bind9/organisation-a/db.organisation-a.test.modele:/etc/bind/zones/db.organisation-a.test.modele:ro
     restart: unless-stopped
 
   mail-a:
     build:
       context: ./config/mail
-    image: organisation-a-mail:1.0
+    image: projet-messagerie-mail-a:1.0
     container_name: mail-a
+    profiles: ["a"]
     network_mode: "service:tailscale-a"
-    depends_on:
-      - tailscale-a
+    depends_on: [tailscale-a, bind9-a]
+    init: true
     volumes:
-      - ./config/postfix/main.cf:/etc/postfix/main.cf:ro
-      - ./config/postfix/maps:/etc/postfix/maps
+      - ./config/mail/resolv.conf:/etc/resolv.conf:ro
+      - ./config/postfix/organisation-a/main.cf:/etc/postfix/main.cf:ro
       - ./config/postfix/master.cf:/etc/postfix/master.cf:ro
+      - ./config/postfix/clients_autorises.cidr:/etc/postfix/clients_autorises.cidr:ro
+      - ./config/postfix/organisation-a/maps:/etc/postfix/maps
       - ./config/dovecot/10-auth.conf:/etc/dovecot/conf.d/10-auth.conf:ro
       - ./config/dovecot/99-project.conf:/etc/dovecot/conf.d/99-project.conf:ro
-      - ./config/dovecot/users:/etc/dovecot/users:ro
+      - ./config/dovecot/organisation-a/users:/etc/dovecot/users:ro
       - ./data/mail:/var/mail/vhosts
-      - ./certs/mail-a/mail-a.crt:/etc/dovecot/certs/mail-a.crt:ro
-      - ./certs/mail-a/mail-a.key:/etc/dovecot/private/mail-a.key:ro
-      - ./certs/mail-a/mail-a.crt:/etc/postfix/mail-a.crt:ro
-      - ./certs/mail-a/mail-a.key:/etc/postfix/mail-a.key:ro
+      - ./certs/ca/organisation-root-ca.crt:/etc/ssl/certs/organisation-root-ca.crt:ro
+      - ./certs/mail-a/mail-a.crt:/etc/dovecot/certs/mail.crt:ro
+      - ./certs/mail-a/mail-a.key:/etc/dovecot/private/mail.key:ro
+      - ./certs/mail-a/mail-a.crt:/etc/postfix/tls/mail.crt:ro
+      - ./certs/mail-a/mail-a.key:/etc/postfix/tls/mail.key:ro
     restart: unless-stopped
 
   filter-a:
     build:
-      context: ./config/filter
-    image: organisation-a-filter:1.0
+      context: ./config/filtrage
+    image: projet-messagerie-filter-a:1.0
     container_name: filter-a
+    profiles: ["a"]
     network_mode: "service:tailscale-a"
-    depends_on:
-      - tailscale-a
+    depends_on: [tailscale-a]
+    environment:
+      - MAIL_DOMAIN=organisation-a.test
     volumes:
+      - ./config/filtrage/organisation-a/99-local:/etc/amavis/99-local.org:ro
       - clamav-db:/var/lib/clamav
+    restart: unless-stopped
+
+  # ======================================================================
+  #  ORGANISATION B  (nœud node-b)
+  # ======================================================================
+  tailscale-b:
+    image: tailscale/tailscale:latest
+    container_name: tailscale-b
+    hostname: node-b
+    profiles: ["b"]
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - TS_HOSTNAME=node-b
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+      - TS_SOCKET=/var/run/tailscale/tailscaled.sock
+    volumes:
+      - tailscale-b-state:/var/lib/tailscale
+      - tailscale-b-sock:/var/run/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    restart: unless-stopped
+
+  bind9-b:
+    build:
+      context: ./config/bind9
+    image: projet-messagerie-bind9-b:1.0
+    container_name: bind9-b
+    profiles: ["b"]
+    network_mode: "service:tailscale-b"
+    depends_on: [tailscale-b]
+    init: true
+    environment:
+      - ZONE=organisation-b.test
+      - PEER_NODE=node-a
+      - PEER_ZONE=organisation-a.test
+    volumes:
+      - tailscale-b-sock:/var/run/tailscale
+      - ./config/bind9/named.conf:/etc/bind/named.conf:ro
+      - ./config/bind9/named.conf.options:/etc/bind/named.conf.options:ro
+      - ./config/bind9/organisation-b/named.conf.local:/etc/bind/named.conf.local:ro
+      - ./config/bind9/organisation-b/db.organisation-b.test.modele:/etc/bind/zones/db.organisation-b.test.modele:ro
+    restart: unless-stopped
+
+  mail-b:
+    build:
+      context: ./config/mail
+    image: projet-messagerie-mail-b:1.0
+    container_name: mail-b
+    profiles: ["b"]
+    network_mode: "service:tailscale-b"
+    depends_on: [tailscale-b, bind9-b]
+    init: true
+    volumes:
+      - ./config/mail/resolv.conf:/etc/resolv.conf:ro
+      - ./config/postfix/organisation-b/main.cf:/etc/postfix/main.cf:ro
+      - ./config/postfix/master.cf:/etc/postfix/master.cf:ro
+      - ./config/postfix/clients_autorises.cidr:/etc/postfix/clients_autorises.cidr:ro
+      - ./config/postfix/organisation-b/maps:/etc/postfix/maps
+      - ./config/dovecot/10-auth.conf:/etc/dovecot/conf.d/10-auth.conf:ro
+      - ./config/dovecot/99-project.conf:/etc/dovecot/conf.d/99-project.conf:ro
+      - ./config/dovecot/organisation-b/users:/etc/dovecot/users:ro
+      - ./data/mail:/var/mail/vhosts
+      - ./certs/ca/organisation-root-ca.crt:/etc/ssl/certs/organisation-root-ca.crt:ro
+      - ./certs/mail-b/mail-b.crt:/etc/dovecot/certs/mail.crt:ro
+      - ./certs/mail-b/mail-b.key:/etc/dovecot/private/mail.key:ro
+      - ./certs/mail-b/mail-b.crt:/etc/postfix/tls/mail.crt:ro
+      - ./certs/mail-b/mail-b.key:/etc/postfix/tls/mail.key:ro
+    restart: unless-stopped
+
+  filter-b:
+    build:
+      context: ./config/filtrage
+    image: projet-messagerie-filter-b:1.0
+    container_name: filter-b
+    profiles: ["b"]
+    network_mode: "service:tailscale-b"
+    depends_on: [tailscale-b]
+    environment:
+      - MAIL_DOMAIN=organisation-b.test
+    volumes:
+      - ./config/filtrage/organisation-b/99-local:/etc/amavis/99-local.org:ro
+      - clamav-db-b:/var/lib/clamav
     restart: unless-stopped
 
 volumes:
   tailscale-a-state:
+  tailscale-a-sock:
   tailscale-b-state:
+  tailscale-b-sock:
   clamav-db:
+  clamav-db-b:

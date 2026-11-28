@@ -11,14 +11,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 	ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
 
-RUN echo "organisation-a.test" > /etc/mailname
-
 RUN usermod -aG amavis clamav \
     && sed -i 's/^LocalSocketGroup clamav$/LocalSocketGroup amavis/' /etc/clamav/clamd.conf \
     && sed -i 's/^LocalSocketMode 666$/LocalSocketMode 660/' /etc/clamav/clamd.conf
 
 COPY 15-content_filter_mode /etc/amavis/conf.d/15-content_filter_mode
-COPY 99-local /etc/amavis/conf.d/99-local
+# 99-local (propre à chaque organisation) est monté par compose.yaml
+# puis installé par start-filter.sh.
 COPY start-filter.sh /usr/local/bin/start-filter.sh
 
 RUN chmod +x /usr/local/bin/start-filter.sh

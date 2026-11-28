@@ -1,0 +1,7 @@
+# Clients autorisés à se connecter au port 25 (transport entre serveurs).
+# 127.0.0.0/8   : le nœud lui-même
+# 100.64.0.0/10 : plage d'adresses Tailscale (le tailnet privé)
+# Tout le reste est refusé.
+127.0.0.0/8     OK
+100.64.0.0/10   OK
+0.0.0.0/0       REJECT Acces SMTP reserve au reseau Tailscale du projet

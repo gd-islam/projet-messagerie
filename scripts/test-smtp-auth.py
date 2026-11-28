@@ -5,7 +5,8 @@ import socket
 import sys
 
 hostname = "mail.organisation-a.test"
-server_ip = "100.104.64.49"
+import os
+server_ip = os.environ.get("SERVER_IP", "100.104.64.49")
 username = "alice@organisation-a.test"
 
 # Resolve the hostname to the server's Tailscale IP.
