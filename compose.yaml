@@ -237,9 +237,16 @@ services:
     environment:
       # Afficher uniquement les conteneurs de ce projet.
       - DOZZLE_FILTER=label=com.docker.compose.project=projet-messagerie
+      # Pas d'assistant de configuration ni de statistiques envoyées.
+      # Pas de connexion : l'interface n'est joignable que depuis ce PC
+      # (127.0.0.1) et ne permet que de lire les journaux.
+      - DOZZLE_DISABLE_SETUP_WIZARD=true
+      - DOZZLE_NO_ANALYTICS=true
     volumes:
       # Lecture seule : Dozzle lit les journaux, il ne pilote pas Docker.
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Paramètres de l'interface conservés entre deux redémarrages.
+      - dozzle-data:/data
     ports:
       - "127.0.0.1:8888:8080"
     restart: unless-stopped
@@ -253,3 +260,4 @@ volumes:
   clamav-db-b:
   gatus-a-data:
   gatus-b-data:
+  dozzle-data:

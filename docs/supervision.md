@@ -38,6 +38,12 @@ Deux outils légers, lancés automatiquement avec chaque nœud
 - Les certificats sont vérifiés avec la CA du projet
   (`SSL_CERT_FILE=/etc/ssl/certs/organisation-root-ca.crt`) : un certificat
   invalide, expiré ou au mauvais nom fait passer le contrôle au rouge.
+- Dozzle : assistant de configuration et statistiques anonymes désactivés
+  (`DOZZLE_DISABLE_SETUP_WIZARD`, `DOZZLE_NO_ANALYTICS`), paramètres conservés
+  dans le volume `dozzle-data`. Pas de connexion par mot de passe : l'interface
+  n'est joignable que depuis le PC lui-même (127.0.0.1), le socket Docker est
+  monté en lecture seule et les actions sur les conteneurs sont désactivées
+  (valeur par défaut) ; Dozzle ne peut que lire les journaux.
 - Les interfaces web sont publiées sur **127.0.0.1 uniquement** : elles ne
   sont pas accessibles depuis le réseau local ni depuis Internet. Gatus reste
   aussi joignable depuis le tailnet (port 8080 de l'adresse 100.x du nœud).
