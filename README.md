@@ -1,5 +1,7 @@
 # Projet Messagerie — Organisations A et B
 
+> **Enseignant :** guide de test rapide dans [LISEZMOI-ENSEIGNANT.md](LISEZMOI-ENSEIGNANT.md).
+
 Plateforme de messagerie privée entre deux organisations fictives,
 reliées par un réseau privé **Tailscale** : DNS **Bind9**, SMTP **Postfix**,
 IMAPS **Dovecot**, TLS signé par une **CA locale**, filtrage
