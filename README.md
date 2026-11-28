@@ -199,10 +199,28 @@ scripts/                tests et génération de preuves
 docs/                   architecture, sécurité, procédures de test, preuves
 ```
 
-## 9. Documentation
+## 9. Répartition du travail et aides externes
+
+| Partie | Responsable |
+|---|---|
+| Organisation A (nœud `node-a`) : Tailscale, Bind9, Postfix, Dovecot, filtrage, certificats, tests et preuves | Islam (membre 1) |
+| Organisation B (nœud `node-b`) : déploiement sur le second PC, tests et preuves, politique antispam `D_REJECT` | Binôme (membre 2) |
+| Supervision : Gatus (`gatus-a`, `gatus-b`, `config/supervision/gatus.yaml`) | Islam (membre 1) |
+| Supervision : Dozzle (journaux des conteneurs) | Binôme (membre 2) |
+| Tests inter-domaines entre les deux PC, documentation | Les deux membres |
+
+Aides externes utilisées :
+
+- documentations officielles : Postfix, Dovecot, Bind9, Tailscale, Amavis,
+  SpamAssassin, ClamAV, Docker Compose, Gatus, Dozzle ;
+- un assistant d'IA (Claude, Anthropic) pour l'aide à la configuration, à
+  l'écriture de scripts et à la rédaction de la documentation. Les
+  configurations ont été testées par le binôme sur ses deux machines.
+
+## 10. Documentation
 
 - [docs/architecture.md](docs/architecture.md)
 - [docs/securite.md](docs/securite.md)
 - [docs/procedures-de-test.md](docs/procedures-de-test.md)
 - [docs/supervision.md](docs/supervision.md)
-- [docs/preuves/](docs/preuves/), [docs/journal.md](docs/journal.md)
+- [docs/preuves/](docs/preuves/), [docs/journal.md](docs/journal.md), [docs/historique/](docs/historique/) (première étape)
