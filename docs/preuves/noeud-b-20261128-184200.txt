@@ -1,0 +1,146 @@
+PREUVES DU NŒUD node-b (organisation-b.test)
+2026-11-28T18:42:00+01:00
+
+===== 1. Services Docker =====
+$ date : 2026-11-28T18:42:00+01:00
+$ docker compose ps
+NAME          IMAGE                            COMMAND                  SERVICE       CREATED          STATUS          PORTS
+bind9-b       projet-messagerie-bind9-b:1.0    "/usr/local/bin/entr…"   bind9-b       28 minutes ago   Up 28 minutes   
+filter-b      projet-messagerie-filter-b:1.0   "/usr/local/bin/star…"   filter-b      28 minutes ago   Up 2 minutes    
+mail-b        projet-messagerie-mail-b:1.0     "/usr/local/bin/entr…"   mail-b        28 minutes ago   Up 28 minutes   
+tailscale-b   tailscale/tailscale:latest       "/usr/local/bin/cont…"   tailscale-b   28 minutes ago   Up 28 minutes   
+
+
+===== 2. Tailscale : adresses et connectivité vers node-a =====
+$ date : 2026-11-28T18:42:00+01:00
+$ docker exec tailscale-b tailscale ip -4
+100.110.52.61
+
+$ docker exec tailscale-b tailscale status
+100.110.52.61  node-b  goumidiislam9@  linux  -                    
+100.104.64.49  node-a  goumidiislam9@  linux  idle, tx 604 rx 556  
+
+# Health check:
+#     - running [/usr/sbin/iptables -t filter -N ts-input --wait]: exit status 3: modprobe: can't change directory to '/lib/modules': No such file or directory
+iptables v1.8.11 (legacy): can't initialize iptables table `filter': Table does not exist (do you need to insmod?)
+Perhaps iptables or your kernel needs to be upgraded.
+
+
+$ docker exec tailscale-b tailscale ping --c 3 100.104.64.49
+pong from node-a (100.104.64.49) via DERP(mad) in 90ms
+pong from node-a (100.104.64.49) via DERP(mad) in 91ms
+pong from node-a (100.104.64.49) via DERP(mad) in 106ms
+direct connection not established
+
+
+===== 3. DNS : enregistrements A, NS et MX des deux domaines (dig sur le Bind9 local) =====
+$ date : 2026-11-28T18:42:04+01:00
+$ docker exec bind9-b dig @127.0.0.1 organisation-b.test SOA +noall +answer
+organisation-b.test.	3600	IN	SOA	ns1.organisation-b.test. admin.organisation-b.test. 1795886028 3600 900 604800 300
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-b.test NS +noall +answer
+organisation-b.test.	3600	IN	NS	ns1.organisation-b.test.
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-b.test MX +noall +answer
+organisation-b.test.	3600	IN	MX	10 mail.organisation-b.test.
+
+$ docker exec bind9-b dig @127.0.0.1 mail.organisation-b.test A +noall +answer
+mail.organisation-b.test. 3600	IN	A	100.110.52.61
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-a.test SOA +noall +answer
+organisation-a.test.	3267	IN	SOA	ns1.organisation-a.test. admin.organisation-a.test. 1795882953 3600 900 604800 300
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-a.test NS +noall +answer
+organisation-a.test.	3267	IN	NS	ns1.organisation-a.test.
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-a.test MX +noall +answer
+organisation-a.test.	2050	IN	MX	10 mail.organisation-a.test.
+
+$ docker exec bind9-b dig @127.0.0.1 mail.organisation-a.test A +noall +answer
+mail.organisation-a.test. 2287	IN	A	100.104.64.49
+
+
+===== 4. Postfix : politique de relais, TLS et filtrage =====
+$ date : 2026-11-28T18:42:04+01:00
+$ docker exec mail-b postconf mynetworks smtpd_relay_restrictions smtpd_tls_security_level smtp_tls_security_level content_filter virtual_mailbox_domains
+mynetworks = 127.0.0.0/8
+smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination
+smtpd_tls_security_level = may
+smtp_tls_security_level = may
+content_filter = smtp-amavis:[127.0.0.1]:10024
+virtual_mailbox_domains = hash:/etc/postfix/maps/virtual_domains
+
+$ docker exec mail-b postconf -M submission/inet smtp/inet
+smtp       inet  n       -       y       -       -       smtpd -o smtpd_client_restrictions=check_client_access,cidr:/etc/postfix/clients_autorises.cidr
+submission inet  n       -       y       -       -       smtpd -o syslog_name=postfix/submission -o smtpd_tls_security_level=encrypt -o smtpd_sasl_auth_enable=yes -o smtpd_tls_auth_only=yes -o smtpd_relay_restrictions=permit_sasl_authenticated,reject
+
+
+===== 5. Dovecot : TLS obligatoire et ports =====
+$ date : 2026-11-28T18:42:04+01:00
+$ docker exec mail-b doveconf -n ssl disable_plaintext_auth auth_mechanisms ssl_min_protocol
+ssl = required
+auth_mechanisms = plain login
+
+
+===== 6. Certificat du serveur vérifié par la CA du projet =====
+$ date : 2026-11-28T18:42:04+01:00
+$ openssl verify -CAfile certs/ca/organisation-root-ca.crt certs/mail-b/mail-b.crt
+certs/mail-b/mail-b.crt: OK
+
+$ openssl x509 -in certs/mail-b/mail-b.crt -noout -subject -issuer -dates -ext subjectAltName
+subject=C=DZ, O=Organisation B, CN=mail.organisation-b.test
+issuer=C=DZ, O=Projet Messagerie, CN=Projet Messagerie Root CA
+notBefore=Nov 28 16:14:26 2026 GMT
+notAfter=Mar  2 16:14:26 2029 GMT
+X509v3 Subject Alternative Name: 
+    DNS:mail.organisation-b.test
+
+
+===== 7. Refus d'un relais non autorisé (client non authentifié -> domaine tiers) =====
+$ date : 2026-11-28T18:42:04+01:00
+$ SMTP vers 100.110.52.61:25 : MAIL FROM:<pirate@exemple.test> RCPT TO:<victime@externe.test>
+Réponse du serveur : (554, b'5.7.1 <victime@externe.test>: Relay access denied')
+
+===== 8. Extraits du journal Postfix (livraisons, TLS, refus, virus) =====
+$ date : 2026-11-28T18:42:05+01:00
+Nov 28 17:18:31 mail postfix/submission/smtpd[301]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:18:38 mail postfix/smtp[310]: 485BF1E2127: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.2, delays=0.01/0.01/0/7.2, dsn=2.0.0, status=sent (250 2.0.0 from MTA(smtp:[127.0.0.1]:10025): 250 2.0.0 Ok: queued as 726A31E2133)
+Nov 28 17:18:38 mail postfix/lmtp[312]: 726A31E2133: to=<dave@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.04, delays=0/0.01/0.01/0.02, dsn=2.0.0, status=sent (250 2.0.0 <dave@organisation-b.test> SbLoHO4MC2s5AQAA87FTaw Saved)
+Nov 28 17:20:03 mail postfix/submission/smtpd[301]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:20:11 mail postfix/smtp[310]: CD3231E212F: to=<alice@organisation-a.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.2, delays=0.03/0/0.01/7.2, dsn=2.0.0, status=sent (250 2.0.0 from MTA(smtp:[127.0.0.1]:10025): 250 2.0.0 Ok: queued as 0648F1E210E)
+Nov 28 17:20:11 mail postfix/smtp[317]: Trusted TLS connection established to mail.organisation-a.test[100.104.64.49]:25: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:20:12 mail postfix/smtp[317]: 0648F1E210E: to=<alice@organisation-a.test>, relay=mail.organisation-a.test[100.104.64.49]:25, delay=1.1, delays=0/0.01/0.9/0.2, dsn=2.0.0, status=sent (250 2.0.0 Ok: queued as F32463A6A9B)
+Nov 28 17:24:28 mail postfix/smtpd[321]: Anonymous TLS connection established from unknown[100.104.64.49]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:24:36 mail postfix/smtp[324]: D6F771E2110: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.3, delays=0.14/0.02/0/7.1, dsn=2.0.0, status=sent (250 2.0.0 from MTA(smtp:[127.0.0.1]:10025): 250 2.0.0 Ok: queued as 2846D1E2111)
+Nov 28 17:24:36 mail postfix/lmtp[325]: 2846D1E2111: to=<dave@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.03, delays=0/0.01/0.01/0.02, dsn=2.0.0, status=sent (250 2.0.0 <dave@organisation-b.test> YD7RClQOC2tGAQAA87FTaw Saved)
+Nov 28 17:27:00 mail postfix/smtpd[330]: Anonymous TLS connection established from unknown[100.104.64.49]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:27:08 mail postfix/smtp[333]: 0791C1E2110: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.3, delays=0.11/0.02/0/7.1, dsn=2.0.0, status=sent (250 2.0.0 from MTA(smtp:[127.0.0.1]:10025): 250 2.0.0 Ok: queued as 4796C1E2111)
+Nov 28 17:27:08 mail postfix/lmtp[335]: 4796C1E2111: to=<dave@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.02, delays=0/0.01/0.01/0.01, dsn=2.0.0, status=sent (250 2.0.0 <dave@organisation-b.test> uUVjEuwOC2tQAQAA87FTaw Saved)
+Nov 28 17:27:55 mail postfix/submission/smtpd[337]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:29:23 mail postfix/submission/smtpd[337]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:29:30 mail postfix/smtp[342]: 6BC7B1E2137: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.2, delays=0.01/0.01/0/7.2, dsn=2.0.0, status=sent (250 2.0.0 from MTA(smtp:[127.0.0.1]:10025): 250 2.0.0 Ok: queued as 91C861E2179)
+Nov 28 17:29:30 mail postfix/lmtp[344]: 91C861E2179: to=<dave@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.07, delays=0.04/0.01/0.01/0.01, dsn=2.0.0, status=sent (250 2.0.0 <dave@organisation-b.test> 7EYuJ3oPC2tZAQAA87FTaw Saved)
+Nov 28 17:33:29 mail postfix/submission/smtpd[349]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:33:29 mail postfix/smtp[355]: 2E9B91E2137: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=0.13, delays=0.01/0.01/0/0.11, dsn=5.7.0, status=bounced (host 127.0.0.1[127.0.0.1] said: 554 5.7.0 Reject, id=00494-03 - INFECTED: Eicar-Test-Signature (in reply to end of DATA command))
+Nov 28 17:33:29 mail postfix/lmtp[363]: 4C1011E2111: to=<postmaster@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.02, delays=0.01/0.01/0.01/0, dsn=5.1.1, status=bounced (host mail.organisation-b.test[private/dovecot-lmtp] said: 550 5.1.1 <postmaster@organisation-b.test> User doesn't exist: postmaster@organisation-b.test (in reply to RCPT TO command))
+Nov 28 17:33:29 mail postfix/local[367]: 513D61E2116: to=<postmaster@mail.organisation-b.test>, relay=local, delay=0.01, delays=0/0/0/0, dsn=2.0.0, status=sent (forwarded as 527F31E2114)
+Nov 28 17:33:29 mail postfix/lmtp[363]: 4F8C51E2115: to=<carol@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.02, delays=0/0/0/0.01, dsn=2.0.0, status=sent (250 2.0.0 <carol@organisation-b.test> YBzUE2kQC2ttAQAA87FTaw Saved)
+Nov 28 17:33:29 mail postfix/lmtp[366]: 527F31E2114: to=<root@organisation-b.test>, orig_to=<postmaster@mail.organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.01, delays=0/0/0.01/0, dsn=5.1.1, status=bounced (host mail.organisation-b.test[private/dovecot-lmtp] said: 550 5.1.1 <root@organisation-b.test> User doesn't exist: root@organisation-b.test (in reply to RCPT TO command))
+Nov 28 17:35:42 mail postfix/smtpd[375]: NOQUEUE: reject: RCPT from unknown[100.110.52.61]: 554 5.7.1 <victime@externe.test>: Relay access denied; from=<pirate@exemple.test> to=<victime@externe.test> proto=ESMTP helo=<test-relais>
+Nov 28 17:36:31 mail postfix/smtpd[375]: NOQUEUE: reject: RCPT from unknown[100.110.52.61]: 554 5.7.1 <victime@externe.test>: Relay access denied; from=<pirate@exemple.test> to=<victime@externe.test> proto=ESMTP helo=<test-relais>
+Nov 28 17:40:36 mail postfix/submission/smtpd[410]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:40:43 mail postfix/smtp[416]: 78EF31E2135: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.2, delays=0.01/0.01/0/7.1, dsn=5.7.0, status=bounced (host 127.0.0.1[127.0.0.1] said: 554 5.7.0 Reject, id=00480-01 - spam (in reply to end of DATA command))
+Nov 28 17:40:43 mail postfix/lmtp[424]: A1A7A1E217B: to=<carol@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.03, delays=0/0.01/0.01/0.01, dsn=2.0.0, status=sent (250 2.0.0 <carol@organisation-b.test> qR9tKBsSC2upAQAA87FTaw Saved)
+Nov 28 17:41:14 mail postfix/submission/smtpd[410]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Nov 28 17:41:22 mail postfix/smtp[416]: E95851E2135: to=<dave@organisation-b.test>, relay=127.0.0.1[127.0.0.1]:10024, delay=7.1, delays=0.01/0/0/7.1, dsn=5.7.0, status=bounced (host 127.0.0.1[127.0.0.1] said: 554 5.7.0 Reject, id=00481-01 - spam (in reply to end of DATA command))
+Nov 28 17:41:22 mail postfix/lmtp[424]: 161721E217F: to=<carol@organisation-b.test>, relay=mail.organisation-b.test[private/dovecot-lmtp], delay=0.01, delays=0/0/0/0.01, dsn=2.0.0, status=sent (250 2.0.0 <carol@organisation-b.test> yPqRBUISC2upAQAA87FTaw Saved)
+Nov 28 17:42:05 mail postfix/smtpd[453]: NOQUEUE: reject: RCPT from unknown[100.110.52.61]: 554 5.7.1 <victime@externe.test>: Relay access denied; from=<pirate@exemple.test> to=<victime@externe.test> proto=ESMTP helo=<test-relais>
+
+===== 9. Quarantaine antivirus (Amavis) =====
+$ date : 2026-11-28T18:42:05+01:00
+$ docker exec filter-b sh -c find /var/lib/amavis/virusmails -type f | tail -n 5
+/var/lib/amavis/virusmails/I/spam-I7soIXPIrb8G.gz
+/var/lib/amavis/virusmails/C/spam-CI1s64PV-56x.gz
+/var/lib/amavis/virusmails/d/virus-dCVgYH1aT5ho
+/var/lib/amavis/virusmails/U/spam-UAwBiyVYnd1w.gz
+

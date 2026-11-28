@@ -58,7 +58,9 @@ Preuve : `554 5.7.1 <victime@externe.test>: Relay access denied`
 
 ## 6. Messages indésirables et fichiers détectés
 
-- Spam (GTUBE) : marqué `X-Spam-Flag: YES` + `[SPAM]`, livré (`D_PASS`).
+- Spam (score ≥ 10, ex. GTUBE) : rejeté (`D_REJECT`, `554 5.7.0 ... spam`) et placé
+  en quarantaine (`/var/lib/amavis/virusmails/*/spam-*.gz`). Un message douteux
+  (score entre 6.31 et 10) est livré mais marqué `X-Spam-Flag: YES` + `[SPAM]`.
 - Virus (EICAR) : rejeté (`D_REJECT`, `554 5.7.0 ... INFECTED`) et placé en
   quarantaine dans `/var/lib/amavis/virusmails` du conteneur `filter-x`.
 - Seuls GTUBE et EICAR sont utilisés pour les tests.

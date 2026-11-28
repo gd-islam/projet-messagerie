@@ -94,7 +94,8 @@ Positionnement : **à l'entrée de chaque serveur**, après acceptation SMTP et
 avant la livraison (Postfix `content_filter` → Amavis → réinjection).
 Tout message (local, soumis en 587 ou reçu de l'autre organisation) est analysé.
 
-- SpamAssassin : spam ≥ 6.31 → `X-Spam-Flag: YES` + sujet `[SPAM]`, livré.
+- SpamAssassin : score ≥ 10 (GTUBE) → message rejeté (`554 5.7.0 ... spam`) et mis
+  en quarantaine ; score entre 6.31 et 10 → livré, marqué `X-Spam-Flag: YES` + `[SPAM]`.
 - ClamAV : virus → message rejeté (`554 5.7.0 ... INFECTED`) et mis en
   quarantaine dans `/var/lib/amavis/virusmails` (conteneur `filter-x`).
 

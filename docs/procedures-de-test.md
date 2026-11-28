@@ -85,11 +85,13 @@ Pour enregistrer le résultat observé d'un test :
 - **Commandes** :
   ```
   bash scripts/messagerie.sh envoyer carol@organisation-b.test dave@organisation-b.test gtube
-  bash scripts/messagerie.sh lire dave@organisation-b.test
+  docker exec mail-b grep "Reject.*spam" /var/log/mail.log | tail -1
+  docker exec filter-b sh -c "find /var/lib/amavis/virusmails -name 'spam-*' | tail -1"
   ```
-- **Attendu** : sujet `[SPAM] TEST-GTUBE-...`, `X-Spam-Flag : YES`.
-- **Interprétation** : SpamAssassin (via Amavis) détecte la signature GTUBE ;
-  politique `D_PASS` = livré mais marqué.
+- **Attendu** : `554 5.7.0 Reject, id=... - spam` (`status=bounced`), un nouveau
+  fichier `spam-*.gz` en quarantaine ; le message n'arrive pas chez dave.
+- **Interprétation** : SpamAssassin (via Amavis) donne un score très élevé à
+  GTUBE (≥ 10, niveau « kill ») ; politique `D_REJECT` = rejet + quarantaine.
 
 ## Test 9 — Antivirus (EICAR)
 
@@ -116,7 +118,7 @@ Pour enregistrer le résultat observé d'un test :
 | 5 | IMAPS TLSv1.3, certificat vérifié, authentification OK |
 | 6 | 587 STARTTLS TLSv1.3 + AUTH OK |
 | 7 | `554 5.7.1 Relay access denied` |
-| 8 | `[SPAM] TEST-GTUBE-...`, `X-Spam-Flag: YES` |
+| 8 | `554 5.7.0 Reject ... - spam`, fichier `spam-*.gz` en quarantaine (nœuds A et B) |
 | 9 | `554 5.7.0 Reject ... INFECTED: Eicar-Test-Signature`, quarantaine créée |
 
 À refaire sur les deux machines réelles et à enregistrer dans `docs/preuves/`.

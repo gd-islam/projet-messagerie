@@ -101,7 +101,7 @@ Chaque commande `messagerie.sh` demande le mot de passe du premier compte cité.
 | 5 | IMAPS chiffré et authentifié | `bash scripts/messagerie.sh lire carol@organisation-b.test` | TLSv1.3, certificat vérifié, message d'alice présent |
 | 6 | Soumission 587 + TLS + AUTH | inclus dans chaque `envoyer` | `STARTTLS OK`, `Authentification ... OK` |
 | 7 | Relais non autorisé refusé | `bash scripts/preuves-noeud.sh a`, section 7 | `554 5.7.1 Relay access denied` |
-| 8 | GTUBE | `bash scripts/messagerie.sh envoyer alice@organisation-a.test bob@organisation-a.test gtube` puis `lire bob@organisation-a.test` | sujet `[SPAM] ...`, `X-Spam-Flag : YES` |
+| 8 | GTUBE | `bash scripts/messagerie.sh envoyer alice@organisation-a.test bob@organisation-a.test gtube` puis `docker exec mail-a grep "Reject.*spam" /var/log/mail.log` | `554 5.7.0 Reject ... - spam`, message mis en quarantaine |
 | 9 | EICAR | `bash scripts/messagerie.sh envoyer alice@organisation-a.test bob@organisation-a.test eicar` puis `docker exec mail-a grep INFECTED /var/log/mail.log` | `554 5.7.0 Reject ... INFECTED: Eicar-Test-Signature` |
 
 Preuve complète d'un nœud (Tailscale, DNS, configuration, certificat, relais,
