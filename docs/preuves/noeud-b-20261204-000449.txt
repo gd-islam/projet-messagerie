@@ -1,0 +1,125 @@
+PREUVES DU NŒUD node-b (organisation-b.test)
+2026-12-04T00:04:49+01:00
+
+===== 1. Services Docker =====
+$ date : 2026-12-04T00:04:49+01:00
+$ docker compose ps
+NAME          IMAGE                            COMMAND                  SERVICE       CREATED         STATUS              PORTS
+bind9-b       projet-messagerie-bind9-b:1.0    "/usr/local/bin/entr…"   bind9-b       3 minutes ago   Up 3 minutes        
+dozzle        amir20/dozzle:latest             "/dozzle"                dozzle        3 minutes ago   Up 3 minutes        127.0.0.1:8888->8080/tcp
+filter-b      projet-messagerie-filter-b:1.0   "/usr/local/bin/star…"   filter-b      3 minutes ago   Up 3 minutes        
+gatus-b       twinproduction/gatus:latest      "/gatus"                 gatus-b       3 minutes ago   Up 3 minutes        
+mail-b        projet-messagerie-mail-b:1.0     "/usr/local/bin/entr…"   mail-b        3 minutes ago   Up About a minute   
+tailscale-b   tailscale/tailscale:latest       "/usr/local/bin/cont…"   tailscale-b   3 minutes ago   Up 3 minutes        127.0.0.1:8081->8080/tcp
+
+
+===== 2. Tailscale : adresses et connectivité vers node-a =====
+$ date : 2026-12-04T00:04:49+01:00
+$ docker exec tailscale-b tailscale ip -4
+100.110.52.61
+
+$ docker exec tailscale-b tailscale status
+100.110.52.61  node-b  goumidiislam9@  linux  -                          
+100.104.64.49  node-a  goumidiislam9@  linux  offline, last seen 2d ago  
+
+# Health check:
+#     - running [/usr/sbin/iptables -t filter -N ts-input --wait]: exit status 3: modprobe: can't change directory to '/lib/modules': No such file or directory
+iptables v1.8.11 (legacy): can't initialize iptables table `filter': Table does not exist (do you need to insmod?)
+Perhaps iptables or your kernel needs to be upgraded.
+
+
+$ docker exec tailscale-b tailscale ping --c 3 
+usage: tailscale ping <hostname-or-IP>
+
+
+===== 3. DNS : enregistrements A, NS et MX des deux domaines (dig sur le Bind9 local) =====
+$ date : 2026-12-04T00:04:49+01:00
+$ docker exec bind9-b dig @127.0.0.1 organisation-b.test SOA +noall +answer
+organisation-b.test.	3600	IN	SOA	ns1.organisation-b.test. admin.organisation-b.test. 1796338898 3600 900 604800 300
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-b.test NS +noall +answer
+organisation-b.test.	3600	IN	NS	ns1.organisation-b.test.
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-b.test MX +noall +answer
+organisation-b.test.	3600	IN	MX	10 mail.organisation-b.test.
+
+$ docker exec bind9-b dig @127.0.0.1 mail.organisation-b.test A +noall +answer
+mail.organisation-b.test. 3600	IN	A	100.110.52.61
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-a.test SOA +noall +answer
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-a.test NS +noall +answer
+
+$ docker exec bind9-b dig @127.0.0.1 organisation-a.test MX +noall +answer
+
+$ docker exec bind9-b dig @127.0.0.1 mail.organisation-a.test A +noall +answer
+
+
+===== 4. Postfix : politique de relais, TLS et filtrage =====
+$ date : 2026-12-04T00:04:49+01:00
+$ docker exec mail-b postconf mynetworks smtpd_relay_restrictions smtpd_tls_security_level smtp_tls_security_level content_filter virtual_mailbox_domains
+mynetworks = 127.0.0.0/8
+smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination
+smtpd_tls_security_level = may
+smtp_tls_security_level = may
+content_filter = smtp-amavis:[127.0.0.1]:10024
+virtual_mailbox_domains = hash:/etc/postfix/maps/virtual_domains
+
+$ docker exec mail-b postconf -M submission/inet smtp/inet
+smtp       inet  n       -       y       -       -       smtpd -o smtpd_client_restrictions=check_client_access,cidr:/etc/postfix/clients_autorises.cidr
+submission inet  n       -       y       -       -       smtpd -o syslog_name=postfix/submission -o smtpd_tls_security_level=encrypt -o smtpd_sasl_auth_enable=yes -o smtpd_tls_auth_only=yes -o smtpd_relay_restrictions=permit_sasl_authenticated,reject
+
+
+===== 5. Dovecot : TLS obligatoire et ports =====
+$ date : 2026-12-04T00:04:50+01:00
+$ docker exec mail-b doveconf -n ssl disable_plaintext_auth auth_mechanisms ssl_min_protocol
+ssl = required
+auth_mechanisms = plain login
+
+
+===== 6. Certificat du serveur vérifié par la CA du projet =====
+$ date : 2026-12-04T00:04:50+01:00
+$ openssl verify -CAfile certs/ca/organisation-root-ca.crt certs/mail-b/mail-b.crt
+certs/mail-b/mail-b.crt: OK
+
+$ openssl x509 -in certs/mail-b/mail-b.crt -noout -subject -issuer -dates -ext subjectAltName
+subject=C=DZ, O=Organisation B, CN=mail.organisation-b.test
+issuer=C=DZ, O=Projet Messagerie, CN=Projet Messagerie Root CA
+notBefore=Nov 28 16:14:26 2026 GMT
+notAfter=Mar  2 16:14:26 2029 GMT
+X509v3 Subject Alternative Name: 
+    DNS:mail.organisation-b.test
+
+
+===== 7. Refus d'un relais non autorisé (client non authentifié -> domaine tiers) =====
+$ date : 2026-12-04T00:04:50+01:00
+$ SMTP vers 100.110.52.61:25 : MAIL FROM:<pirate@exemple.test> RCPT TO:<victime@externe.test>
+Réponse du serveur : (554, b'5.7.1 <victime@externe.test>: Relay access denied')
+
+===== 8. Extraits du journal Postfix (livraisons, TLS, refus, virus) =====
+$ date : 2026-12-04T00:04:50+01:00
+Dec 03 23:02:37 mail postfix/smtpd[303]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Dec 03 23:02:37 mail postfix/submission/smtpd[307]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Dec 03 23:04:37 mail postfix/smtpd[307]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Dec 03 23:04:37 mail postfix/submission/smtpd[311]: Anonymous TLS connection established from unknown[100.110.52.61]: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) key-exchange X25519 server-signature RSA-PSS (2048 bits) server-digest SHA256
+Dec 03 23:04:50 mail postfix/smtpd[307]: NOQUEUE: reject: RCPT from unknown[100.110.52.61]: 554 5.7.1 <victime@externe.test>: Relay access denied; from=<pirate@exemple.test> to=<victime@externe.test> proto=ESMTP helo=<test-relais>
+
+===== 9. Quarantaine antivirus (Amavis) =====
+$ date : 2026-12-04T00:04:50+01:00
+$ docker exec filter-b sh -c find /var/lib/amavis/virusmails -type f | tail -n 5
+
+
+===== 10. Supervision Gatus : dernier résultat de chaque contrôle =====
+$ date : 2026-12-04T00:04:50+01:00
+$ curl -s http://127.0.0.1:8081/api/v1/endpoints/statuses
+OK    | Nœud local      | Filtre Amavis (antispam / antivirus)       | 1 ms | 2026-12-03T23:04:37
+ECHEC | Organisation A  | DNS : MX organisation-a.test               | 1 ms | 2026-12-03T23:04:35
+ECHEC | Organisation A  | IMAPS 993 (TLS)                            | 0 ms | 2026-12-03T23:04:36
+ECHEC | Organisation A  | SMTP 25 (STARTTLS, entre serveurs)         | 0 ms | 2026-12-03T23:04:35
+ECHEC | Organisation A  | Soumission 587 (STARTTLS)                  | 0 ms | 2026-12-03T23:04:36
+ECHEC | Organisation A  | Tailscale : ping mail.organisation-a.test  | 0 ms | 2026-12-03T23:04:35
+OK    | Organisation B  | DNS : MX organisation-b.test               | 1 ms | 2026-12-03T23:04:36
+OK    | Organisation B  | IMAPS 993 (TLS)                            | 19 ms | 2026-12-03T23:04:37
+OK    | Organisation B  | SMTP 25 (STARTTLS, entre serveurs)         | 108 ms | 2026-12-03T23:04:37
+OK    | Organisation B  | Soumission 587 (STARTTLS)                  | 64 ms | 2026-12-03T23:04:37
+OK    | Organisation B  | Tailscale : ping mail.organisation-b.test  | 0 ms | 2026-12-03T23:04:36
